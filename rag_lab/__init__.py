@@ -8,12 +8,12 @@ from rag_lab.generators import (
 )
 from rag_lab.models import Chunk, SearchResult
 from rag_lab.pipeline import RAGPipeline
-from rag_lab.retriever import TfidfRetriever
+from rag_lab.retriever import LangChainBm25Retriever
 
 __all__ = [
     "Chunk",
     "SearchResult",
-    "TfidfRetriever",
+    "LangChainBm25Retriever",
     "RAGPipeline",
     "LLMError",
     "ExtractiveAnswerGenerator",

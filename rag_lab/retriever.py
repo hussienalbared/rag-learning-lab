@@ -1,59 +1,62 @@
 """Retrieval implementation."""
 
-import math
-from collections import Counter
+from langchain_community.retrievers import BM25Retriever
 
+from langchain_core.documents import Document
 from rag_lab.models import Chunk, SearchResult
 from rag_lab.text_utils import tokenize
 
 
-class TfidfRetriever:
-    """A minimal TF-IDF vector-space retriever using cosine similarity."""
+class LangChainBm25Retriever:
+    """LangChain-backed BM25 retriever for a small, local corpus."""
 
     def __init__(self, chunks: list[Chunk]):
         if not chunks:
             raise ValueError("Cannot build a retriever without document chunks")
         self.chunks = chunks
-        self.document_frequencies: Counter[str] = Counter()
-        self.term_counts: list[Counter[str]] = []
-        for chunk in chunks:
-            counts = Counter(tokenize(chunk.text))
-            self.term_counts.append(counts)
-            self.document_frequencies.update(counts.keys())
-        self.document_count = len(chunks)
-
-    def _vector(self, counts: Counter[str]) -> dict[str, float]:
-        vector = {}
-        for term, count in counts.items():
-            frequency = self.document_frequencies.get(term, 0)
-            inverse_document_frequency = math.log(
-                (1 + self.document_count) / (1 + frequency)
-            ) + 1
-            vector[term] = count * inverse_document_frequency
-        return vector
+        documents = [
+            Document(
+                page_content=chunk.text,
+                metadata={"source": chunk.source, "chunk_index": chunk.index},
+            )
+            for chunk in chunks
+        ]
+        self.retriever = BM25Retriever.from_documents(documents)
+        self.retriever.k = 3
 
     def search(self, query: str, top_k: int = 3) -> list[SearchResult]:
         """Return the highest-scoring chunks for a non-empty query."""
         if top_k <= 0:
             raise ValueError("top_k must be greater than zero")
-        query_terms = Counter(tokenize(query))
-        if not query_terms:
+        if not any(character.isalnum() for character in query):
             raise ValueError("Query must contain at least one letter or number")
 
-        query_vector = self._vector(query_terms)
-        query_norm = math.sqrt(sum(value * value for value in query_vector.values()))
-        results = []
-        for chunk, term_counts in zip(self.chunks, self.term_counts):
-            document_vector = self._vector(term_counts)
-            document_norm = math.sqrt(
-                sum(value * value for value in document_vector.values())
+        self.retriever.k = top_k
+        documents = self.retriever.invoke(query)
+        query_terms = set(tokenize(query))
+        documents = [
+            document
+            for document in documents
+            if query_terms.intersection(tokenize(document.page_content))
+        ]
+        documents.sort(
+            key=lambda document: len(
+                query_terms.intersection(tokenize(document.page_content))
+            ),
+            reverse=True,
+        )
+        return [
+            SearchResult(
+                Chunk(
+                    source=document.metadata["source"],
+                    index=document.metadata["chunk_index"],
+                    text=document.page_content,
+                ),
+                score=1.0 / (position + 1),
             )
-            dot_product = sum(
-                weight * document_vector.get(term, 0.0)
-                for term, weight in query_vector.items()
-            )
-            score = dot_product / (query_norm * document_norm) if document_norm else 0.0
-            if score > 0:
-                results.append(SearchResult(chunk, score))
-        results.sort(key=lambda result: result.score, reverse=True)
-        return results[:top_k]
+            for position, document in enumerate(documents)
+        ]
+
+
+# Backward-compatible name for examples and existing imports.
+TfidfRetriever = LangChainBm25Retriever

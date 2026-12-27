@@ -2,20 +2,21 @@
 A hands-on, local-first RAG pipeline for learning retrieval-augmented generation.
 
 This project shows each stage of a retrieval-augmented generation (RAG)
-workflow with small, dependency-free components:
+workflow using LangChain components:
 
 - a local extractive answer mode that needs no model or API key;
 - a local Ollama model for private, on-device generation;
 - an OpenAI-compatible API for hosted or compatible model servers.
 
-The TF-IDF retrieval step is transparent, so you can inspect exactly which
-document chunks influence each answer.
+The LangChain BM25 retrieval step is lightweight and easy to inspect, so you
+can see exactly which document chunks are supplied as context.
 
 ## Quick start
 
 Requires Python 3.10 or newer.
 
 ```bash
+python -m pip install -r requirements.txt
 python rag_pipeline.py --question "What is retrieval-augmented generation?"
 ```
 
@@ -106,9 +107,9 @@ python -m unittest discover -s tests -v
 ```text
 rag_lab/
   models.py       Data models: Chunk and SearchResult
-  text_utils.py   Tokenization, chunking, and document loading
-  retriever.py    TF-IDF indexing and cosine-similarity retrieval
-  generators.py   Extractive, Ollama, and OpenAI-compatible answer modes
+  text_utils.py   LangChain TextLoader and text splitting
+  retriever.py    LangChain BM25 retrieval
+  generators.py   LangChain prompts and Ollama/OpenAI chat models
   pipeline.py     Coordinates loading, chunking, retrieval, and generation
   cli.py          Command-line parsing and output
 rag_pipeline.py   Backward-compatible entry point and imports
@@ -120,8 +121,8 @@ tests/            Unit tests for each stage
 1. **Load** Markdown and text files from a directory.
 2. **Chunk** each document into overlapping word windows. Overlap keeps some
    context from being lost at chunk boundaries.
-3. **Index** chunks using TF-IDF term weights.
-4. **Retrieve** the top matching chunks with cosine similarity.
+3. **Index** chunks with LangChain's BM25 retriever.
+4. **Retrieve** the top matching chunks using BM25 keyword ranking.
 5. **Generate** an answer from the retrieved context with the optional LLM,
    including source citations. Without `--llm`, select the best-matching
    sentence locally as an extractive fallback.
@@ -133,8 +134,8 @@ a familiar entry point; running it starts `rag_lab.cli.main`.
 
 ## Limitations and next experiments
 
-This project is a teaching baseline, not a production search system. TF-IDF
-matches words rather than meaning, and generated answers depend on the
-configured API and retrieved context. Useful next steps are to swap in
-embedding-based retrieval, compare chunking strategies, and evaluate retrieval
-with a small set of question/answer pairs.
+This project is a teaching baseline, not a production search system. BM25
+matches terms rather than meaning, and generated answers depend on the
+configured chat model and retrieved context. Useful next steps are to swap in
+embedding-based LangChain retrieval, compare chunking strategies, and evaluate
+retrieval with a small set of question/answer pairs.

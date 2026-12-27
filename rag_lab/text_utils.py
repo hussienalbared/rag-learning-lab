@@ -3,6 +3,10 @@
 import re
 from pathlib import Path
 
+from langchain_core.documents import Document
+from langchain_community.document_loaders import TextLoader
+from langchain_text_splitters import TextSplitter
+
 from rag_lab.models import Chunk
 
 
@@ -18,23 +22,32 @@ def tokenize(text: str) -> list[str]:
 def chunk_text(
     text: str, source: str, chunk_size: int = 100, overlap: int = 20
 ) -> list[Chunk]:
-    """Split text into word windows, retaining overlap between adjacent chunks."""
+    """Split text with a LangChain TextSplitter that uses word boundaries."""
     if chunk_size <= 0:
         raise ValueError("chunk_size must be greater than zero")
     if overlap < 0 or overlap >= chunk_size:
         raise ValueError("overlap must be between zero and chunk_size - 1")
 
-    words = text.split()
-    chunks = []
-    step = chunk_size - overlap
-    for start in range(0, len(words), step):
-        window = words[start : start + chunk_size]
-        if not window:
-            break
-        chunks.append(Chunk(source, len(chunks), " ".join(window)))
-        if start + chunk_size >= len(words):
-            break
-    return chunks
+    class WordOverlapTextSplitter(TextSplitter):
+        def split_text(self, text: str) -> list[str]:
+            words = text.split()
+            chunks = []
+            step = chunk_size - overlap
+            for start in range(0, len(words), step):
+                window = words[start : start + chunk_size]
+                if not window:
+                    break
+                chunks.append(" ".join(window))
+                if start + chunk_size >= len(words):
+                    break
+            return chunks
+
+    splitter = WordOverlapTextSplitter(chunk_size=chunk_size, chunk_overlap=overlap)
+    documents = splitter.create_documents([text], metadatas=[{"source": source}])
+    return [
+        Chunk(source=source, index=index, text=document.page_content)
+        for index, document in enumerate(documents)
+    ]
 
 
 class DocumentLoader:
@@ -52,7 +65,8 @@ class DocumentLoader:
         documents = []
         for path in sorted(self.directory.rglob("*")):
             if path.is_file() and path.suffix.casefold() in SUPPORTED_SUFFIXES:
-                text = path.read_text(encoding="utf-8")
+                loaded = TextLoader(str(path), encoding="utf-8").load()
+                text = loaded[0].page_content if loaded else ""
                 if path.suffix.casefold() == ".md":
                     text = re.sub(r"(?m)^#{1,6}\s+.*(?:\n|$)", "", text)
                 documents.append(

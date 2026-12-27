@@ -1,6 +1,5 @@
 import unittest
-from io import BytesIO
-from unittest.mock import patch
+from langchain_core.messages import AIMessage
 
 from rag_pipeline import (
     Chunk,
@@ -108,63 +107,64 @@ class AnswerTests(unittest.TestCase):
 
 class OpenAIChatGeneratorTests(unittest.TestCase):
     def test_sends_retrieved_chunks_and_returns_completion(self):
-        response = BytesIO(
-            b'{"choices":[{"message":{"content":"RAG uses retrieval [guide.md#chunk-1]."}}]}'
-        )
         generator = OpenAIChatGenerator(
             "test-key", "test-model", "https://example.com/v1"
         )
+        class FakeChatModel:
+            def invoke(self, messages):
+                self.messages = messages
+                return AIMessage(content="RAG uses retrieval [guide.md#chunk-1].")
 
-        with patch("rag_lab.generators.urlopen", return_value=response) as urlopen_mock:
-            answer = generator.generate(
-                "What is RAG?",
-                [SearchResult(Chunk("guide.md", 0, "RAG retrieves documents."), 0.8)],
-            )
+        generator.chat_model = FakeChatModel()
+        answer = generator.generate(
+            "What is RAG?",
+            [SearchResult(Chunk("guide.md", 0, "RAG retrieves documents."), 0.8)],
+        )
 
         self.assertEqual(answer, "RAG uses retrieval [guide.md#chunk-1].")
-        request = urlopen_mock.call_args.args[0]
-        self.assertEqual(request.full_url, "https://example.com/v1/chat/completions")
-        self.assertEqual(request.get_header("Authorization"), "Bearer test-key")
-        self.assertIn(b"RAG retrieves documents.", request.data)
+        prompt_text = str(generator.chat_model.messages)
+        self.assertIn("RAG retrieves documents.", prompt_text)
 
     def test_rejects_malformed_completion_response(self):
-        response = BytesIO(b'{"choices":[]}')
         generator = OpenAIChatGenerator("test-key", "test-model", "https://example.com/v1")
+        class FakeChatModel:
+            def invoke(self, messages):
+                return AIMessage(content="")
 
-        with patch("rag_lab.generators.urlopen", return_value=response):
-            with self.assertRaises(LLMError):
-                generator.generate("What is RAG?", [])
+        generator.chat_model = FakeChatModel()
+        with self.assertRaises(LLMError):
+            generator.generate("What is RAG?", [])
 
 
 class OllamaChatGeneratorTests(unittest.TestCase):
     def test_sends_retrieved_chunks_and_returns_completion(self):
-        response = BytesIO(
-            b'{"message":{"content":"RAG uses retrieval [guide.md#chunk-1]."}}'
-        )
         generator = OllamaChatGenerator(
             "llama3.2", "http://localhost:11434"
         )
+        class FakeChatModel:
+            def invoke(self, messages):
+                self.messages = messages
+                return AIMessage(content="RAG uses retrieval [guide.md#chunk-1].")
 
-        with patch("rag_lab.generators.urlopen", return_value=response) as urlopen_mock:
-            answer = generator.generate(
-                "What is RAG?",
-                [SearchResult(Chunk("guide.md", 0, "RAG retrieves documents."), 0.8)],
-            )
+        generator.chat_model = FakeChatModel()
+        answer = generator.generate(
+            "What is RAG?",
+            [SearchResult(Chunk("guide.md", 0, "RAG retrieves documents."), 0.8)],
+        )
 
         self.assertEqual(answer, "RAG uses retrieval [guide.md#chunk-1].")
-        request = urlopen_mock.call_args.args[0]
-        self.assertEqual(request.full_url, "http://localhost:11434/api/chat")
-        self.assertIn(b'"model": "llama3.2"', request.data)
-        self.assertIn(b'"stream": false', request.data)
-        self.assertIn(b"RAG retrieves documents.", request.data)
+        prompt_text = str(generator.chat_model.messages)
+        self.assertIn("RAG retrieves documents.", prompt_text)
 
     def test_rejects_malformed_completion_response(self):
-        response = BytesIO(b'{"done":true}')
         generator = OllamaChatGenerator()
+        class FakeChatModel:
+            def invoke(self, messages):
+                return AIMessage(content="")
 
-        with patch("rag_lab.generators.urlopen", return_value=response):
-            with self.assertRaises(LLMError):
-                generator.generate("What is RAG?", [])
+        generator.chat_model = FakeChatModel()
+        with self.assertRaises(LLMError):
+            generator.generate("What is RAG?", [])
 
 
 if __name__ == "__main__":

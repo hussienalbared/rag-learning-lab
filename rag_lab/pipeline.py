@@ -4,7 +4,7 @@ from pathlib import Path
 
 from rag_lab.generators import AnswerGenerator, ExtractiveAnswerGenerator
 from rag_lab.models import Chunk, SearchResult
-from rag_lab.retriever import TfidfRetriever
+from rag_lab.retriever import LangChainBm25Retriever
 from rag_lab.text_utils import DocumentLoader, chunk_text
 
 
@@ -16,7 +16,7 @@ class RAGPipeline:
         chunks: list[Chunk],
         generator: AnswerGenerator | None = None,
     ):
-        self.retriever = TfidfRetriever(chunks)
+        self.retriever = LangChainBm25Retriever(chunks)
         self.generator = generator or ExtractiveAnswerGenerator()
 
     @classmethod
