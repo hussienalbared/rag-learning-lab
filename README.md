@@ -40,6 +40,17 @@ The default model is `gpt-4o-mini`. Override it with `--model` or
 LLM mode sends the question and retrieved document chunks to that API; the
 default extractive mode keeps processing local.
 
+To generate answers with a local Ollama model, start Ollama and pass `--ollama`:
+
+```bash
+ollama pull llama3.2
+python rag_pipeline.py --ollama --question "What is retrieval-augmented generation?"
+```
+
+The default local model is `llama3.2`. Override it with `--model` or
+`OLLAMA_MODEL`. If Ollama is running on another host or port, set `--ollama-url`
+or `OLLAMA_HOST`.
+
 Run the tests with:
 
 ```bash

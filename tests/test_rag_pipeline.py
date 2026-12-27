@@ -5,6 +5,7 @@ from unittest.mock import patch
 from rag_pipeline import (
     Chunk,
     LLMError,
+    OllamaChatGenerator,
     OpenAIChatGenerator,
     RAGPipeline,
     SearchResult,
@@ -129,6 +130,37 @@ class OpenAIChatGeneratorTests(unittest.TestCase):
     def test_rejects_malformed_completion_response(self):
         response = BytesIO(b'{"choices":[]}')
         generator = OpenAIChatGenerator("test-key", "test-model", "https://example.com/v1")
+
+        with patch("rag_pipeline.urlopen", return_value=response):
+            with self.assertRaises(LLMError):
+                generator.generate("What is RAG?", [])
+
+
+class OllamaChatGeneratorTests(unittest.TestCase):
+    def test_sends_retrieved_chunks_and_returns_completion(self):
+        response = BytesIO(
+            b'{"message":{"content":"RAG uses retrieval [guide.md#chunk-1]."}}'
+        )
+        generator = OllamaChatGenerator(
+            "llama3.2", "http://localhost:11434"
+        )
+
+        with patch("rag_pipeline.urlopen", return_value=response) as urlopen_mock:
+            answer = generator.generate(
+                "What is RAG?",
+                [SearchResult(Chunk("guide.md", 0, "RAG retrieves documents."), 0.8)],
+            )
+
+        self.assertEqual(answer, "RAG uses retrieval [guide.md#chunk-1].")
+        request = urlopen_mock.call_args.args[0]
+        self.assertEqual(request.full_url, "http://localhost:11434/api/chat")
+        self.assertIn(b'"model": "llama3.2"', request.data)
+        self.assertIn(b'"stream": false', request.data)
+        self.assertIn(b"RAG retrieves documents.", request.data)
+
+    def test_rejects_malformed_completion_response(self):
+        response = BytesIO(b'{"done":true}')
+        generator = OllamaChatGenerator()
 
         with patch("rag_pipeline.urlopen", return_value=response):
             with self.assertRaises(LLMError):
