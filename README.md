@@ -2,9 +2,10 @@
 A hands-on, local-first RAG pipeline for learning retrieval-augmented generation.
 
 This small project shows each step of a retrieval-augmented generation (RAG)
-workflow without requiring an API key, model download, or third-party package.
-It uses a transparent TF-IDF retriever and a simple extractive answer step, so
-you can inspect how retrieved text grounds an answer before plugging in an LLM.
+workflow. It uses a transparent TF-IDF retriever and supports both a local
+extractive answer mode and optional LLM generation through an
+OpenAI-compatible chat-completions API. The default mode needs no API key or
+third-party package.
 
 ## Quick start
 
@@ -26,6 +27,19 @@ Point it at your own `.txt` or `.md` files:
 python rag_pipeline.py --docs ./my-notes --question "What do my notes say about embeddings?"
 ```
 
+To generate answers with an LLM, set an API key and pass `--llm`:
+
+```bash
+# PowerShell
+$env:OPENAI_API_KEY = "your-api-key"
+python rag_pipeline.py --llm --question "What is retrieval-augmented generation?"
+```
+
+The default model is `gpt-4o-mini`. Override it with `--model` or
+`OPENAI_MODEL`. For a compatible API, set `--base-url` or `OPENAI_BASE_URL`.
+LLM mode sends the question and retrieved document chunks to that API; the
+default extractive mode keeps processing local.
+
 Run the tests with:
 
 ```bash
@@ -39,9 +53,9 @@ python -m unittest discover -s tests -v
    context from being lost at chunk boundaries.
 3. **Index** chunks using TF-IDF term weights.
 4. **Retrieve** the top matching chunks with cosine similarity.
-5. **Answer** by selecting the best-matching sentence from retrieved context
-   and showing its source. This intentionally simple extractive step is a
-   stand-in for an LLM generator; it will not paraphrase or reason.
+5. **Generate** an answer from the retrieved context with the optional LLM,
+   including source citations. Without `--llm`, select the best-matching
+   sentence locally as an extractive fallback.
 
 The implementation is in `rag_pipeline.py`, with a tiny sample corpus in
 `data/`. Read the code in pipeline order and adjust `--chunk-size`,
@@ -50,7 +64,7 @@ The implementation is in `rag_pipeline.py`, with a tiny sample corpus in
 ## Limitations and next experiments
 
 This project is a teaching baseline, not a production search system. TF-IDF
-matches words rather than meaning, and the extractive answer stage is not a
-generative language model. Useful next steps are to swap in embedding-based
-retrieval, add a real LLM behind a generator interface, compare chunking
-strategies, and evaluate retrieval with a small set of question/answer pairs.
+matches words rather than meaning, and generated answers depend on the
+configured API and retrieved context. Useful next steps are to swap in
+embedding-based retrieval, compare chunking strategies, and evaluate retrieval
+with a small set of question/answer pairs.

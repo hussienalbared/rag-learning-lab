@@ -1,7 +1,11 @@
 import unittest
+from io import BytesIO
+from unittest.mock import patch
 
 from rag_pipeline import (
     Chunk,
+    LLMError,
+    OpenAIChatGenerator,
     RAGPipeline,
     SearchResult,
     TfidfRetriever,
@@ -65,6 +69,70 @@ class AnswerTests(unittest.TestCase):
 
         self.assertEqual(answer, "I couldn't find a matching passage in the documents.")
         self.assertEqual(results, [])
+
+    def test_pipeline_uses_generator_for_retrieved_context(self):
+        class FakeGenerator:
+            def generate(self, query, results):
+                self.query = query
+                self.results = results
+                return "Generated answer [guide.md#chunk-1]"
+
+        generator = FakeGenerator()
+        pipeline = RAGPipeline(
+            [Chunk("guide.md", 0, "RAG retrieves relevant documents.")],
+            generator,
+        )
+
+        answer, results = pipeline.ask("What does RAG retrieve?")
+
+        self.assertEqual(answer, "Generated answer [guide.md#chunk-1]")
+        self.assertEqual(generator.query, "What does RAG retrieve?")
+        self.assertEqual(generator.results, results)
+
+    def test_pipeline_does_not_call_generator_without_retrieved_context(self):
+        class FakeGenerator:
+            def generate(self, query, results):
+                raise AssertionError("Generator should not run without evidence")
+
+        pipeline = RAGPipeline(
+            [Chunk("guide.md", 0, "RAG retrieves relevant documents.")],
+            FakeGenerator(),
+        )
+
+        answer, results = pipeline.ask("volcanoes")
+
+        self.assertEqual(answer, "I couldn't find a matching passage in the documents.")
+        self.assertEqual(results, [])
+
+
+class OpenAIChatGeneratorTests(unittest.TestCase):
+    def test_sends_retrieved_chunks_and_returns_completion(self):
+        response = BytesIO(
+            b'{"choices":[{"message":{"content":"RAG uses retrieval [guide.md#chunk-1]."}}]}'
+        )
+        generator = OpenAIChatGenerator(
+            "test-key", "test-model", "https://example.com/v1"
+        )
+
+        with patch("rag_pipeline.urlopen", return_value=response) as urlopen_mock:
+            answer = generator.generate(
+                "What is RAG?",
+                [SearchResult(Chunk("guide.md", 0, "RAG retrieves documents."), 0.8)],
+            )
+
+        self.assertEqual(answer, "RAG uses retrieval [guide.md#chunk-1].")
+        request = urlopen_mock.call_args.args[0]
+        self.assertEqual(request.full_url, "https://example.com/v1/chat/completions")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-key")
+        self.assertIn(b"RAG retrieves documents.", request.data)
+
+    def test_rejects_malformed_completion_response(self):
+        response = BytesIO(b'{"choices":[]}')
+        generator = OpenAIChatGenerator("test-key", "test-model", "https://example.com/v1")
+
+        with patch("rag_pipeline.urlopen", return_value=response):
+            with self.assertRaises(LLMError):
+                generator.generate("What is RAG?", [])
 
 
 if __name__ == "__main__":
