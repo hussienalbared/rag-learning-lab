@@ -1,11 +1,15 @@
 # rag-learning-lab
 A hands-on, local-first RAG pipeline for learning retrieval-augmented generation.
 
-This small project shows each step of a retrieval-augmented generation (RAG)
-workflow. It uses a transparent TF-IDF retriever and supports both a local
-extractive answer mode and optional LLM generation through an
-OpenAI-compatible chat-completions API. The default mode needs no API key or
-third-party package.
+This project shows each stage of a retrieval-augmented generation (RAG)
+workflow with small, dependency-free components:
+
+- a local extractive answer mode that needs no model or API key;
+- a local Ollama model for private, on-device generation;
+- an OpenAI-compatible API for hosted or compatible model servers.
+
+The TF-IDF retrieval step is transparent, so you can inspect exactly which
+document chunks influence each answer.
 
 ## Quick start
 
@@ -51,10 +55,64 @@ The default local model is `llama3.2`. Override it with `--model` or
 `OLLAMA_MODEL`. If Ollama is running on another host or port, set `--ollama-url`
 or `OLLAMA_HOST`.
 
+### Ollama setup
+
+1. Install Ollama from <https://ollama.com/>.
+2. Start the Ollama application or service.
+3. Download a chat-capable model:
+   ```bash
+   ollama pull llama3.2
+   ```
+4. List downloaded models:
+   ```bash
+   ollama list
+   ```
+5. Ask a question against the local corpus:
+   ```bash
+   python rag_pipeline.py --ollama --model llama3.2 --question "What is RAG?"
+   ```
+
+Ollama exposes a server at `http://localhost:11434` by default. The pipeline
+sends retrieved chunks to Ollama's `/api/chat` endpoint with streaming disabled.
+No `OPENAI_API_KEY` is needed. Requests stay on the configured local server,
+although downloaded model weights and Ollama runtime behavior are managed by
+Ollama itself.
+
+Useful model and hardware considerations:
+
+- smaller models such as `llama3.2` are easier to run on limited hardware;
+- larger models usually improve answer quality but require more memory;
+- generation speed depends on CPU/GPU support and available RAM;
+- `--top-k` controls how much context is sent to the model;
+- use `--chunk-size` and `--overlap` to tune retrieval context boundaries;
+- if Ollama runs elsewhere, set `--ollama-url http://host:11434`.
+
+Try a model without adding it to the code:
+
+```bash
+python rag_pipeline.py --ollama --model mistral --question "Summarize chunk overlap"
+```
+
+Pull that model first with `ollama pull mistral`.
+
 Run the tests with:
 
 ```bash
 python -m unittest discover -s tests -v
+```
+
+## Project structure
+
+```text
+rag_lab/
+  models.py       Data models: Chunk and SearchResult
+  text_utils.py   Tokenization, chunking, and document loading
+  retriever.py    TF-IDF indexing and cosine-similarity retrieval
+  generators.py   Extractive, Ollama, and OpenAI-compatible answer modes
+  pipeline.py     Coordinates loading, chunking, retrieval, and generation
+  cli.py          Command-line parsing and output
+rag_pipeline.py   Backward-compatible entry point and imports
+tests/            Unit tests for each stage
 ```
 
 ## What happens in the pipeline?
@@ -68,9 +126,10 @@ python -m unittest discover -s tests -v
    including source citations. Without `--llm`, select the best-matching
    sentence locally as an extractive fallback.
 
-The implementation is in `rag_pipeline.py`, with a tiny sample corpus in
-`data/`. Read the code in pipeline order and adjust `--chunk-size`,
-`--overlap`, and `--top-k` to see how retrieval changes.
+The implementation is in the `rag_lab` package, with a tiny sample corpus in
+`data/`. You can follow the stages in order: `text_utils.py`, `retriever.py`,
+then `generators.py` and `pipeline.py`. The root `rag_pipeline.py` remains as
+a familiar entry point; running it starts `rag_lab.cli.main`.
 
 ## Limitations and next experiments
 

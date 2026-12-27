@@ -115,7 +115,7 @@ class OpenAIChatGeneratorTests(unittest.TestCase):
             "test-key", "test-model", "https://example.com/v1"
         )
 
-        with patch("rag_pipeline.urlopen", return_value=response) as urlopen_mock:
+        with patch("rag_lab.generators.urlopen", return_value=response) as urlopen_mock:
             answer = generator.generate(
                 "What is RAG?",
                 [SearchResult(Chunk("guide.md", 0, "RAG retrieves documents."), 0.8)],
@@ -131,7 +131,7 @@ class OpenAIChatGeneratorTests(unittest.TestCase):
         response = BytesIO(b'{"choices":[]}')
         generator = OpenAIChatGenerator("test-key", "test-model", "https://example.com/v1")
 
-        with patch("rag_pipeline.urlopen", return_value=response):
+        with patch("rag_lab.generators.urlopen", return_value=response):
             with self.assertRaises(LLMError):
                 generator.generate("What is RAG?", [])
 
@@ -145,7 +145,7 @@ class OllamaChatGeneratorTests(unittest.TestCase):
             "llama3.2", "http://localhost:11434"
         )
 
-        with patch("rag_pipeline.urlopen", return_value=response) as urlopen_mock:
+        with patch("rag_lab.generators.urlopen", return_value=response) as urlopen_mock:
             answer = generator.generate(
                 "What is RAG?",
                 [SearchResult(Chunk("guide.md", 0, "RAG retrieves documents."), 0.8)],
@@ -162,7 +162,7 @@ class OllamaChatGeneratorTests(unittest.TestCase):
         response = BytesIO(b'{"done":true}')
         generator = OllamaChatGenerator()
 
-        with patch("rag_pipeline.urlopen", return_value=response):
+        with patch("rag_lab.generators.urlopen", return_value=response):
             with self.assertRaises(LLMError):
                 generator.generate("What is RAG?", [])
 
